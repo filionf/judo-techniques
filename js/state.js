@@ -208,7 +208,7 @@ const appState = {
 
     /**
      * Set the current random mode
-     * @param {string} mode - "global" or the family name
+     * @param {string} mode - "global", "favorites", or family names joined with "+"
      */
     setRandomMode(mode) {
       let currentMode = localStorage.getItem("randomMode");
@@ -224,6 +224,54 @@ const appState = {
      */
     getCurrentMode() {
       return localStorage.getItem("randomMode") || null;
+    },
+  },
+
+  // Families picked for the home page random practice
+  randomFamilies: {
+    storageKey: "judoRandomFamilies",
+
+    /**
+     * All technique families, in display order
+     * @returns {Array} List of family names
+     */
+    all() {
+      return Object.keys(familyData);
+    },
+
+    /**
+     * Get the selected families (all families when nothing valid is saved)
+     * @returns {Array} List of family names
+     */
+    get() {
+      const all = this.all();
+      try {
+        const saved = JSON.parse(localStorage.getItem(this.storageKey));
+        if (Array.isArray(saved)) {
+          const valid = all.filter((family) => saved.includes(family));
+          if (valid.length > 0) return valid;
+        }
+      } catch (error) {
+        console.error("Error reading random families:", error);
+      }
+      return all;
+    },
+
+    /**
+     * Save the selected families (ignored if none are valid)
+     * @param {Array} families - List of family names
+     */
+    set(families) {
+      const valid = this.all().filter((family) => families.includes(family));
+      if (valid.length === 0) return;
+
+      localStorage.setItem(this.storageKey, JSON.stringify(valid));
+      appState.randomTechniques.clearShownTechniques();
+      document.dispatchEvent(
+        new CustomEvent("random-families-changed", {
+          detail: { families: valid },
+        })
+      );
     },
   },
 

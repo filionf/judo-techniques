@@ -31,18 +31,23 @@ const TechniqueDetailPage = {
     inRandomMode() {
       return this.randomMode !== null;
     },
+    randomOptions() {
+      return techniqueUtils.parseRandomMode(this.randomMode);
+    },
+    // All families, or several picked on the home page
     isGlobalMode() {
-      return this.randomMode === "global";
+      const { onlyFavorites, families } = this.randomOptions;
+      return !onlyFavorites && (families === null || families.length > 1);
     },
     isFavoritesMode() {
-      return this.randomMode === "favorites";
+      return this.randomOptions.onlyFavorites;
     },
     formattedFamilyName() {
-      if (!this.randomMode || this.randomMode === "global") return "";
-      if (this.randomMode === "favorites") return this.$t("ui.favorites.title");
+      if (this.isGlobalMode) return "";
+      if (this.isFavoritesMode) return this.$t("ui.favorites.title");
 
       // Split by hyphens, capitalize first letter of each word, then rejoin
-      return this.randomMode
+      return this.randomOptions.families[0]
         .split("-")
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join("-");
@@ -72,24 +77,11 @@ const TechniqueDetailPage = {
       // Also reset notes expanded state
       this.showNotes = false;
 
-      // Current random mode - either "global", "favorites", or the family name
-      const currentMode = this.randomMode;
-
+      // Same mode as the current page: favorites, all families or the picked ones
       const options = {
+        ...this.randomOptions,
         router: this.$router,
       };
-
-      // If currentMode is not "global" and not "favorites", it contains the family name
-      if (
-        currentMode &&
-        currentMode !== "global" &&
-        currentMode !== "favorites"
-      ) {
-        options.family = currentMode;
-      } else if (currentMode === "favorites") {
-        // For favorites mode, we need to get only favorite techniques
-        options.onlyFavorites = true;
-      }
 
       techniqueUtils.navigateToRandomTechnique(options);
     },

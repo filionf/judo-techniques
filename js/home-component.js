@@ -5,6 +5,9 @@ const HomeComponent = {
       currentLevels: appState.getLevels(),
       hasFavorites: false,
       searchQuery: appState.searchQuery,
+      // Families picked for random practice, and whether the picker is open
+      randomFamilies: appState.randomFamilies.get(),
+      isFilterOpen: false,
       // Technique families grouped by the Kodokan classification
       groups: [
         {
@@ -34,6 +37,35 @@ const HomeComponent = {
         }))
         .filter((group) => group.categories.length > 0);
     },
+    // Families with techniques at the current levels, grouped for the picker
+    filterGroups() {
+      return this.categoryGroups.map((group) => {
+        const families = group.categories.map((category) => ({
+          ...category,
+          selected: this.randomFamilies.includes(category.id),
+        }));
+        return {
+          id: group.id,
+          families,
+          allSelected: families.every((family) => family.selected),
+        };
+      });
+    },
+    visibleFamilies() {
+      return this.filterGroups.flatMap((group) => group.families);
+    },
+    selectedVisibleCount() {
+      return this.visibleFamilies.filter((family) => family.selected).length;
+    },
+    isFiltered() {
+      return this.selectedVisibleCount < this.visibleFamilies.length;
+    },
+    randomPoolCount() {
+      return techniqueUtils.getRandomPool({
+        level: this.currentLevels,
+        families: this.randomFamilies,
+      }).length;
+    },
     searchResults() {
       return techniqueUtils.search(this.searchQuery, (key) => this.$t(key));
     },
@@ -52,9 +84,59 @@ const HomeComponent = {
       this.hasFavorites = appState.favorites.getFavorites().length > 0;
     },
     goToRandomTechnique() {
+      this.isFilterOpen = false;
       techniqueUtils.navigateToRandomTechnique({
+        families: this.randomFamilies,
         router: this.$router,
       });
+    },
+    toggleFilter() {
+      this.isFilterOpen = !this.isFilterOpen;
+    },
+    saveRandomFamilies(families) {
+      // Keep at least one family with techniques at the current levels
+      const keepsOne = this.visibleFamilies.some((family) =>
+        families.includes(family.id)
+      );
+      if (!keepsOne) return;
+      appState.randomFamilies.set(families);
+      this.randomFamilies = appState.randomFamilies.get();
+    },
+    isLastSelected(familyId) {
+      return (
+        this.selectedVisibleCount === 1 && this.randomFamilies.includes(familyId)
+      );
+    },
+    toggleRandomFamily(familyId) {
+      this.saveRandomFamilies(
+        this.randomFamilies.includes(familyId)
+          ? this.randomFamilies.filter((family) => family !== familyId)
+          : [...this.randomFamilies, familyId]
+      );
+    },
+    // Select every family of a group, or clear the group if it is all selected
+    toggleRandomGroup(group) {
+      const ids = group.families.map((family) => family.id);
+      this.saveRandomFamilies(
+        group.allSelected
+          ? this.randomFamilies.filter((family) => !ids.includes(family))
+          : [...new Set([...this.randomFamilies, ...ids])]
+      );
+    },
+    canClearGroup(group) {
+      return this.visibleFamilies.some(
+        (family) => family.selected && !group.families.includes(family)
+      );
+    },
+    closeFilter(event) {
+      if (!event.target.closest(".random-filter")) {
+        this.isFilterOpen = false;
+      }
+    },
+    closeFilterOnEscape(event) {
+      if (event.key === "Escape") {
+        this.isFilterOpen = false;
+      }
     },
     clearSearch() {
       this.searchQuery = "";
@@ -81,6 +163,10 @@ const HomeComponent = {
     // Add event listener for favorites changes
     document.addEventListener("favorites-changed", this.onFavoritesChanged);
 
+    // Close the random category picker on outside click or Escape
+    document.addEventListener("click", this.closeFilter);
+    document.addEventListener("keydown", this.closeFilterOnEscape);
+
     // Check if user has favorites
     this.checkFavorites();
   },
@@ -88,6 +174,8 @@ const HomeComponent = {
     // Remove event listeners when component is destroyed
     document.removeEventListener("levels-changed", this.onLevelsChanged);
     document.removeEventListener("favorites-changed", this.onFavoritesChanged);
+    document.removeEventListener("click", this.closeFilter);
+    document.removeEventListener("keydown", this.closeFilterOnEscape);
   },
   template: `
     <div class="home-page">
@@ -136,9 +224,57 @@ const HomeComponent = {
 
       <template v-else>
         <div class="home-actions">
-          <button @click="goToRandomTechnique" class="random-btn global-random-btn">
-            {{ $t('ui.randomTechnique') }}
-          </button>
+          <div class="random-filter">
+            <div class="random-split">
+              <button
+                @click="goToRandomTechnique"
+                class="random-btn global-random-btn"
+                :disabled="randomPoolCount === 0">
+                {{ $t('ui.randomTechnique') }}
+              </button>
+              <button
+                @click.stop="toggleFilter"
+                class="random-filter-btn"
+                :class="{ 'is-filtered': isFiltered }"
+                aria-haspopup="true"
+                :aria-expanded="isFilterOpen"
+                :aria-label="$t('ui.randomFilter.title')">
+                <i class="fas fa-sliders" aria-hidden="true"></i>
+                <span>{{ selectedVisibleCount }}/{{ visibleFamilies.length }}</span>
+              </button>
+            </div>
+
+            <div v-if="isFilterOpen" class="random-filter-popup">
+              <p class="random-filter-title">{{ $t('ui.randomFilter.title') }}</p>
+              <fieldset v-for="group in filterGroups" :key="group.id" class="random-filter-group">
+                <legend>
+                  <span>{{ $t('home.groups.' + group.id + '.title') }}</span>
+                  <button
+                    type="button"
+                    @click="toggleRandomGroup(group)"
+                    :disabled="group.allSelected && !canClearGroup(group)">
+                    {{ group.allSelected ? $t('ui.randomFilter.none') : $t('ui.randomFilter.all') }}
+                  </button>
+                </legend>
+                <label v-for="family in group.families" :key="family.id" class="random-filter-option">
+                  <input
+                    type="checkbox"
+                    :checked="family.selected"
+                    :disabled="isLastSelected(family.id)"
+                    @change="toggleRandomFamily(family.id)"
+                  />
+                  <span class="random-filter-name">{{ family.name }}</span>
+                  <span class="random-filter-meta">{{ family.title }} · {{ family.techniqueCount }}</span>
+                </label>
+              </fieldset>
+              <p class="random-filter-count">
+                {{ $t('ui.randomFilter.count', { count: randomPoolCount }, randomPoolCount) }}
+              </p>
+            </div>
+            <p v-if="randomPoolCount === 0 && visibleFamilies.length > 0" class="random-filter-empty">
+              {{ $t('ui.randomFilter.empty') }}
+            </p>
+          </div>
 
           <router-link to="/favorites" class="favorites-link">
             <i class="fas fa-star"></i> {{ $t('ui.favorites.viewAll') }}

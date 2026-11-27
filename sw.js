@@ -1,4 +1,4 @@
-const APP_VERSION = "1.4.0"; // Increment version to force update
+const APP_VERSION = "1.5.0"; // Increment version to force update
 const CACHE_NAME = `judo-reference-cache-v${APP_VERSION}`;
 // Files loaded by index.html with "?v=<APP_VERSION>" (keep index.html in sync)
 const VERSIONED_ASSETS = [

@@ -38,24 +38,79 @@ const techniqueUtils = {
     );
   },
 
-  getRandomTechnique(options = {}) {
-    // Default level to current levels from appState if not specified
-    const {
-      level = appState.getLevels(),
-      family = null,
-      excludeIds = [],
-      onlyFavorites = false,
-    } = options;
+  /**
+   * Check if a technique matches the given level(s)
+   * @param {Object} technique - Technique to check
+   * @param {string|string[]} level - The skill level(s)
+   * @returns {boolean} True if the technique is part of a level
+   */
+  matchesLevel(technique, level) {
+    return Array.isArray(level)
+      ? level.some((l) => technique.levels.includes(l))
+      : technique.levels.includes(level);
+  },
 
-    // Filter techniques by selected levels and optionally by family
-    let techniques = techniqueData.filter(
+  /**
+   * Build the random mode stored in the URL
+   * @param {Object} options
+   * @param {string[]|null} [options.families] - Families to pick from, null for all
+   * @param {boolean} [options.onlyFavorites] - Whether to only pick favorites
+   * @returns {string} "favorites", "global", or family names joined with ","
+   */
+  buildRandomMode({ families = null, onlyFavorites = false } = {}) {
+    if (onlyFavorites) return "favorites";
+    const allFamilies = appState.randomFamilies.all();
+    if (
+      !families ||
+      allFamilies.every((family) => families.includes(family))
+    ) {
+      return "global";
+    }
+    return allFamilies.filter((family) => families.includes(family)).join(",");
+  },
+
+  /**
+   * Read a random mode from the URL
+   * @param {string|null} mode - "favorites", "global", or family names joined with ","
+   * @returns {{onlyFavorites: boolean, families: string[]|null}}
+   */
+  parseRandomMode(mode) {
+    if (mode === "favorites") return { onlyFavorites: true, families: null };
+    if (!mode || mode === "global") return { onlyFavorites: false, families: null };
+    const families = mode
+      .split(",")
+      .filter((family) => appState.randomFamilies.all().includes(family));
+    return {
+      onlyFavorites: false,
+      families: families.length > 0 ? families : null,
+    };
+  },
+
+  /**
+   * Get the techniques a random pick can choose from
+   * @param {Object} options
+   * @param {string|string[]} [options.level] - The skill level(s)
+   * @param {string[]|null} [options.families] - Families to pick from, null for all
+   * @param {boolean} [options.onlyFavorites] - Whether to only pick favorites
+   * @returns {Array} Matching techniques
+   */
+  getRandomPool({
+    level = appState.getLevels(),
+    families = null,
+    onlyFavorites = false,
+  } = {}) {
+    return techniqueData.filter(
       (technique) =>
-        (Array.isArray(level)
-          ? level.some((l) => technique.levels.includes(l))
-          : technique.levels.includes(level)) &&
-        (family === null || technique.family === family) &&
-        (!onlyFavorites || appState.favorites.isFavorite(technique.name)) &&
-        !excludeIds.includes(technique.name)
+        this.matchesLevel(technique, level) &&
+        (families === null || families.includes(technique.family)) &&
+        (!onlyFavorites || appState.favorites.isFavorite(technique.name))
+    );
+  },
+
+  getRandomTechnique(options = {}) {
+    const { excludeIds = [] } = options;
+    const techniques = this.getRandomPool(options).filter(
+      (technique) => !excludeIds.includes(technique.name)
     );
 
     if (techniques.length === 0) {
@@ -70,76 +125,50 @@ const techniqueUtils = {
    * Navigate to a random technique with centralized tracking logic
    * @param {Object} options - Configuration options
    * @param {string|string[]} [options.level] - The skill level(s) (shodan, nidan, sandan)
-   * @param {string|null} [options.family] - Optional family to limit the selection
+   * @param {string[]|null} [options.families] - Optional families to limit the selection
    * @param {boolean} [options.onlyFavorites] - Whether to only select from favorites
    * @param {Function} options.router - Vue Router instance for navigation
    * @returns {Object} The selected random technique
    */
   navigateToRandomTechnique(options) {
-    // Default level to current levels from appState if not specified
     const {
       level = appState.getLevels(),
-      family = null,
+      families = null,
       onlyFavorites = false,
       router,
     } = options;
 
     // Save the random mode using state management
-    if (onlyFavorites) {
-      appState.randomTechniques.setRandomMode("favorites");
-    } else {
-      appState.randomTechniques.setRandomMode(family || "global");
-    }
+    // (changing mode resets the list of already shown techniques)
+    const mode = this.buildRandomMode({ families, onlyFavorites });
+    appState.randomTechniques.setRandomMode(mode);
+    const poolOptions = this.parseRandomMode(mode);
+    poolOptions.level = level;
 
     // Get previously shown techniques from state management
     let randomlyShownTechniques =
       appState.randomTechniques.getShownTechniques();
 
-    // Get all available techniques for this mode
-    let availableTechniques;
-    if (onlyFavorites) {
-      availableTechniques = appState.favorites
-        .getAllFavoriteTechniques()
-        .filter((technique) =>
-          Array.isArray(level)
-            ? level.some((l) => technique.levels.includes(l))
-            : technique.levels.includes(level)
-        );
-    } else {
-      availableTechniques = techniqueData.filter(
-        (technique) =>
-          (Array.isArray(level)
-            ? level.some((l) => technique.levels.includes(l))
-            : technique.levels.includes(level)) &&
-          (family === null || technique.family === family)
-      );
-    }
-
-    // console.log("Previously shown techniques:", randomlyShownTechniques);
-
     // Reset if all techniques have been shown
-    if (randomlyShownTechniques.length >= availableTechniques.length) {
+    const availableTechniques = this.getRandomPool(poolOptions);
+    const remaining = availableTechniques.filter(
+      (technique) => !randomlyShownTechniques.includes(technique.name)
+    );
+    if (remaining.length === 0) {
       randomlyShownTechniques = [];
       appState.randomTechniques.saveShownTechniques([]);
-      console.log(
-        "Reset shown techniques list - all techniques have been shown"
-      );
     }
 
     // Get the next random technique
     const randomTechnique = this.getRandomTechnique({
-      level,
-      family,
+      ...poolOptions,
       excludeIds: randomlyShownTechniques,
-      onlyFavorites,
     });
 
     if (!randomTechnique) {
       console.log("No matching techniques available");
       return null;
     }
-
-    // console.log("Selected random technique:", randomTechnique.name);
 
     // Add to shown list using state management
     appState.randomTechniques.addShownTechnique(randomTechnique.name);
@@ -149,7 +178,7 @@ const techniqueUtils = {
     const target = {
       name: "TechniqueDetail",
       params: { technique: randomTechnique.name.toLowerCase() },
-      query: { random: appState.randomTechniques.getCurrentMode() },
+      query: { random: mode },
     };
     const currentRoute = router.currentRoute.value;
     const isDetailPage = currentRoute.name === "TechniqueDetail";

@@ -94,6 +94,13 @@ const en = {
       intro:
         "The belt (obi) goes twice around the waist and is tied in front so both ends hang at the same length. Olympic champion Rafaela Silva shows how, step by step.",
     },
+    randomFilter: {
+      title: "Categories to practice",
+      all: "All",
+      none: "None",
+      count: "No techniques | 1 technique | {count} techniques",
+      empty: "No techniques at your levels in these categories",
+    },
     favorites: {
       title: "Favorites",
       yourFavorites: "Your Favorite Techniques",
@@ -122,7 +129,7 @@ const en = {
       findTechnique:
         "Find a technique by navigating through the sections below",
       randomButton:
-        "Or hit the random button to practice your memory, the reference video will be hidden",
+        "Or hit the random button to practice your memory, the reference video will be hidden. Use the button next to it to pick the categories to practice",
     },
     description:
       "Judo (柔道, jūdō) is a modern Japanese martial art, which originated in Japan in the late 19th century. Its most prominent feature is its competitive element, where the objective is either to throw or take down one's opponent to the ground, immobilize or otherwise subdue one's opponent with a pin, or force an opponent to submit with a joint lock or a choke.",

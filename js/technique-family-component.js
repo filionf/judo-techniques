@@ -31,7 +31,7 @@ const TechniqueFamilyPage = {
   methods: {
     goToRandomTechnique() {
       techniqueUtils.navigateToRandomTechnique({
-        family: this.family,
+        families: [this.family],
         router: this.$router,
       });
     },
